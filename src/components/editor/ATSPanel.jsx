@@ -8,7 +8,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import TaskAltIcon from '@mui/icons-material/TaskAlt';
 import { useCV } from '@context/CVContext';
 import { analyzeATS } from '@utils/atsCheck';
-import { getLayoutInfo } from '@components/pdf/layoutInfo';
+import { useLayoutInfo } from '@components/pdf/layoutInfo';
 
 const ICON = {
   error: <ErrorOutlineIcon color="error" fontSize="small" />,
@@ -21,9 +21,10 @@ export const scoreColor = (s) => (s >= 85 ? 'success' : s >= 65 ? 'warning' : 'e
 // Analyse locale et instantanée : aucune donnée envoyée, aucune clé API requise.
 export default function ATSPanel({ onNavigate }) {
   const { cvData } = useCV();
+  const layoutInfo = useLayoutInfo();
   const { score, checks, counts } = useMemo(
-    () => analyzeATS(cvData, { pages: getLayoutInfo()?.pages }),
-    [cvData],
+    () => analyzeATS(cvData, { pages: layoutInfo?.pages }),
+    [cvData, layoutInfo?.pages],
   );
 
   return (

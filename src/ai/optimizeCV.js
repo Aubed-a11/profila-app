@@ -4,6 +4,9 @@ import { generateJSON } from './geminiClient';
 import { buildOptimizePrompt } from './prompts';
 
 const str = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v));
+const bullets = (v) => (Array.isArray(v)
+  ? v.map(str).filter(Boolean).map((l) => (l.startsWith('- ') ? l : `- ${l}`)).join('\n')
+  : str(v));
 
 function buildInput(cv) {
   return JSON.stringify({
@@ -43,8 +46,8 @@ export function normalizeOptimizations(raw, cv) {
       const idx = Number(e.index);
       const exp = cv.experiences?.[idx];
       if (!exp) return;
-      const after = str(e.after);
-      const before = str(e.before) || str(exp.description);
+      const after = bullets(e.after);
+      const before = bullets(e.before) || str(exp.description);
       if (!after || after === before) return;
       suggestions.push({
         id: `exp-${exp.id}`, target: 'experience', expId: exp.id,

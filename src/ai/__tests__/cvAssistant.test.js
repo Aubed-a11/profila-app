@@ -88,6 +88,16 @@ describe('langues et projets', () => {
     expect(parsed.projects.map((p) => p.type)).toEqual(['Académique', 'Personnel', 'Académique']);
     expect(parsed.projects[0].context).toBe('PFA');
   });
+
+  it("convertit une description renvoyée en tableau en puces séparées par des retours à la ligne", () => {
+    const parsed = normalizeParsedCV({
+      personalInfo: {},
+      experiences: [{ company: 'ACME', position: 'Dev', description: ['Conçu API', '- Réduit latence de 20 %'] }],
+      projects: [{ name: 'App', description: ['Premier point', 'Second point'] }],
+    });
+    expect(parsed.experiences[0].description).toBe('- Conçu API\n- Réduit latence de 20 %');
+    expect(parsed.projects[0].description).toBe('- Premier point\n- Second point');
+  });
 });
 
 describe('activités parauniversitaires', () => {
@@ -166,6 +176,20 @@ describe('contexte et historique', () => {
     ]);
     expect(contents.map((c) => c.role)).toEqual(['user', 'model']);
     expect(contents[1].parts[0].text).toContain('appliquée');
+  });
+
+  it("commence toujours par un tour user quand l'historique dépasse 12 messages", () => {
+    const history = [];
+    for (let i = 1; i <= 6; i += 1) {
+      history.push({ role: 'user', text: `Question ${i}` });
+      history.push({ role: 'assistant', text: `Réponse ${i}` });
+    }
+    history.push({ role: 'user', text: 'Question 7' });
+    const contents = toGeminiContents(history);
+    expect(contents[0].role).toBe('user');
+    expect(contents[0].parts[0].text).toBe('Question 2');
+    expect(contents.at(-1)).toEqual({ role: 'user', parts: [{ text: 'Question 7' }] });
+    expect(contents).toHaveLength(11);
   });
 });
 

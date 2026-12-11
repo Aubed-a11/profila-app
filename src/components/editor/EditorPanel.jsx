@@ -27,7 +27,7 @@ import CustomizationSection from './sections/CustomizationSection';
 import { useCV } from '@context/CVContext';
 import { analyzeATS } from '@utils/atsCheck';
 import { scoreColor } from './ATSPanel';
-import { getLayoutInfo } from '@components/pdf/layoutInfo';
+import { useLayoutInfo } from '@components/pdf/layoutInfo';
 
 const SECTIONS = [
   { id: 'personal',       label: 'Infos',           icon: <PersonOutlineIcon fontSize="small" /> },
@@ -65,7 +65,8 @@ export default function EditorPanel({ activeSection: controlled, onSectionChange
   const activeSection = controlled ?? internal;
   const setActiveSection = onSectionChange ?? setInternal;
   const { cvData } = useCV();
-  const { score } = useMemo(() => analyzeATS(cvData, { pages: getLayoutInfo()?.pages }), [cvData]);
+  const layoutInfo = useLayoutInfo();
+  const { score } = useMemo(() => analyzeATS(cvData, { pages: layoutInfo?.pages }), [cvData, layoutInfo?.pages]);
 
   return (
     <Paper
