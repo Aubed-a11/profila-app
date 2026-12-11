@@ -21,18 +21,28 @@ describe('relais Gemini côté serveur', () => {
     const res = await handleGeminiRequest({ method: 'POST', headers: HEADERS, rawBody: BODY, env: ENV, fetchImpl });
     expect(res.status).toBe(200);
     const [url, init] = fetchImpl.mock.calls[0];
-    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent');
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
     expect(url).not.toContain('key=');
     expect(init.headers['x-goog-api-key']).toBe('test-server-key');
     const sent = JSON.parse(init.body);
     expect(Object.keys(sent).sort()).toEqual(['contents', 'generationConfig']);
-    expect(sent.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 0 });
+    expect(sent.generationConfig.thinkingConfig).toBeUndefined();
+    expect(sent.generationConfig.temperature).toBeUndefined();
+    expect(sent.generationConfig.responseMimeType).toBe('application/json');
   });
 
-  it('utilise GEMINI_MODEL et refuse un modèle invalide', async () => {
+  it('utilise GEMINI_MODEL, nettoie le nom et refuse un modèle invalide', async () => {
     const fetchImpl = okFetch();
     await handleGeminiRequest({ method: 'POST', headers: HEADERS, rawBody: BODY, env: { ...ENV, GEMINI_MODEL: 'gemini-2.0-flash' }, fetchImpl });
     expect(fetchImpl.mock.calls[0][0]).toContain('/gemini-2.0-flash:generateContent');
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).generationConfig.temperature).toBe(0.2);
+
+    await handleGeminiRequest({ method: 'POST', headers: HEADERS, rawBody: BODY, env: { ...ENV, GEMINI_MODEL: 'gemini-2.5-flash' }, fetchImpl });
+    expect(JSON.parse(fetchImpl.mock.calls[1][1].body).generationConfig.thinkingConfig).toBeUndefined();
+
+    await handleGeminiRequest({ method: 'POST', headers: HEADERS, rawBody: BODY, env: { ...ENV, GEMINI_MODEL: ' "models/gemini-3.5-flash-lite" ' }, fetchImpl });
+    expect(fetchImpl.mock.calls[2][0]).toContain('/gemini-3.5-flash-lite:generateContent');
+
     const bad = await handleGeminiRequest({ method: 'POST', headers: HEADERS, rawBody: BODY, env: { ...ENV, GEMINI_MODEL: '../x' }, fetchImpl });
     expect(bad.status).toBe(500);
   });

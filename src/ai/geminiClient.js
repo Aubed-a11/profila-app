@@ -69,9 +69,9 @@ export async function generateJSON({
     if (res.ok) {
       const data = await res.json();
       const candidate = data?.candidates?.[0];
-      // Concatène TOUS les parts texte (un modèle 2.5 peut répartir la réponse).
+      // Concatène TOUS les parts texte hors blocs de réflexion (thought).
       const parts = candidate?.content?.parts || [];
-      let text = parts.map((p) => (typeof p?.text === 'string' ? p.text : '')).join('').trim();
+      let text = parts.filter((p) => !p?.thought && typeof p?.text === 'string').map((p) => p.text).join('').trim();
 
       if (!text) {
         const reason = candidate?.finishReason;
@@ -102,7 +102,7 @@ export async function generateJSON({
       throw new Error("L'assistant IA n'est pas encore configuré sur ce site (clé GEMINI_API_KEY absente côté serveur).");
     }
     if (res.status === 404 && /model/i.test(detail)) {
-      throw new Error(`Modèle Gemini introuvable pour cette clé. L'administrateur peut définir GEMINI_MODEL (ex. gemini-2.5-flash) dans Vercel.`);
+      throw new Error(`Modèle Gemini introuvable pour cette clé. L'administrateur peut définir GEMINI_MODEL (ex. gemini-3.5-flash-lite) dans Vercel.${detail ? ` (Google : « ${detail} »)` : ''}`);
     }
     if (res.status === 404) {
       throw new Error("Service IA introuvable (/api/gemini). Sur un hébergement statique, les fonctions IA nécessitent la fonction serveur Vercel.");

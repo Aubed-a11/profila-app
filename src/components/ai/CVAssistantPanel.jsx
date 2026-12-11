@@ -159,13 +159,15 @@ export default function CVAssistantPanel() {
 
   const setMessages = (fn) => setChat((c) => ({ ...c, messages: fn(c.messages) }));
 
-  const send = async (text) => {
+  const send = async (text, { isRetry = false } = {}) => {
     const content = (text ?? input).trim();
     if (!content || busy) return;
-    const userMsg = { id: uuid(), role: 'user', text: content };
-    const history = [...messages.filter((m) => m.role !== 'error'), userMsg];
-    setMessages((m) => [...m.filter((x) => x.role !== 'error'), userMsg]);
-    setInput('');
+    const clean = messages.filter((m) => m.role !== 'error');
+    const last = clean[clean.length - 1];
+    const reuseLast = isRetry && last?.role === 'user' && last.text === content;
+    const history = reuseLast ? clean : [...clean, { id: uuid(), role: 'user', text: content }];
+    setMessages(() => history);
+    if (!isRetry) setInput('');
     setBusy(true);
     try {
       const res = await askAssistant({ cv: cvData, messages: history, jobText, pages: getLayoutInfo()?.pages });
@@ -262,7 +264,7 @@ export default function CVAssistantPanel() {
             }
             if (m.role === 'error') {
               return (
-                <Alert key={m.id} severity="error" action={<Button size="small" color="inherit" onClick={() => send(m.retry)} disabled={busy}>Réessayer</Button>}>
+                <Alert key={m.id} severity="error" action={<Button size="small" color="inherit" onClick={() => send(m.retry, { isRetry: true })} disabled={busy}>Réessayer</Button>}>
                   {m.text}
                 </Alert>
               );

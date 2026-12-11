@@ -105,7 +105,7 @@ Toutes ces variables sont lues **côté serveur** uniquement (fonction `/api/gem
 | Variable | Obligatoire | Description |
 |---|---|---|
 | `GEMINI_API_KEY` | Pour les fonctions IA | Clé de l'API Gemini ([Google AI Studio](https://aistudio.google.com/app/apikey)). |
-| `GEMINI_MODEL` | Non | Modèle utilisé. Par défaut : `gemini-2.5-flash`. |
+| `GEMINI_MODEL` | Non | Modèle utilisé. Par défaut : `gemini-3.5-flash-lite`. |
 | `ALLOWED_ORIGINS` | Non | Domaines supplémentaires autorisés à appeler `/api/gemini`, séparés par des virgules. Le domaine du site est toujours autorisé. |
 
 > **Important :** ne préfixez jamais la clé par `VITE_`. Toute variable `VITE_*` est intégrée en clair

@@ -10,7 +10,7 @@ import { normalizeParsedCV } from './cvSchema';
  * @returns {Promise<{ cv: object, meta: { pages: number, lowText: boolean } }>}
  */
 export async function parseResumeFromPdf(file, { onProgress } = {}) {
-  if (!file || file.type !== 'application/pdf') {
+  if (!file || (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name || ''))) {
     throw new Error('Merci de fournir un fichier PDF.');
   }
 

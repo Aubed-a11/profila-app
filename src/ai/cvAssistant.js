@@ -336,7 +336,7 @@ ${JSON.stringify(buildAssistantContext(cv, { pages }))}`;
 // Historique → tours Gemini. Les tours de l'assistant rappellent ce qui a été
 // appliqué ou ignoré pour que l'IA en tienne compte dans la suite du dialogue.
 export function toGeminiContents(messages) {
-  return messages
+  const turns = messages
     .filter((m) => m.role === 'user' || m.role === 'assistant')
     .slice(-12)
     .map((m) => (m.role === 'user'
@@ -350,6 +350,8 @@ export function toGeminiContents(messages) {
           }),
         }],
       }));
+  while (turns.length && turns[0].role !== 'user') turns.shift();
+  return turns;
 }
 
 export async function askAssistant({ cv, messages, jobText, pages }) {

@@ -6,6 +6,9 @@ import { ACTIVITY_TYPES, PROJECT_TYPES } from '@data/initialCVData';
 import { CEFR_LEVELS, NATIVE_LEVELS, normalizeLanguage } from '@utils/languageLevel';
 
 const str = (v) => (typeof v === 'string' ? v.trim() : v == null ? '' : String(v));
+const bullets = (v) => (Array.isArray(v)
+  ? v.map(str).filter(Boolean).map((l) => (l.startsWith('- ') ? l : `- ${l}`)).join('\n')
+  : str(v));
 const bool = (v) => v === true || v === 'true';
 
 export function normDate(v) {
@@ -93,7 +96,7 @@ export function normalizeParsedCV(raw) {
         endDate: normDate(e.endDate),
         current: bool(e.current),
         location: str(e.location),
-        description: str(e.description),
+        description: bullets(e.description),
         technologies: str(e.technologies),
       })),
     education: arr(raw.education, (e) =>
@@ -104,7 +107,7 @@ export function normalizeParsedCV(raw) {
         location: str(e.location),
         startDate: normDate(e.startDate),
         endDate: normDate(e.endDate),
-        description: str(e.description),
+        description: bullets(e.description),
       })),
     skills: arr(raw.skills, (s) =>
       str(s.name) ? withId({ name: str(s.name), level: clampLevel(s.level), category: str(s.category) }) : null),
@@ -113,14 +116,16 @@ export function normalizeParsedCV(raw) {
         name: str(l.name), level: str(l.level), nativeLevel: normNativeLevel(l.nativeLevel),
         cefrMin: normCefr(l.cefrMin), cefrMax: normCefr(l.cefrMax), label: '', note: str(l.note),
       })) : null),
-    projects: arr(raw.projects, (pr) =>
-      str(pr.name) ? withId({
-        name: str(pr.name), description: str(pr.description),
-        type: normProjectType(pr.type, `${str(pr.context)} ${str(pr.name)} ${str(pr.description)}`),
+    projects: arr(raw.projects, (pr) => {
+      const description = bullets(pr.description);
+      return str(pr.name) ? withId({
+        name: str(pr.name), description,
+        type: normProjectType(pr.type, `${str(pr.context)} ${str(pr.name)} ${description}`),
         context: str(pr.context),
         url: str(pr.url), technologies: str(pr.technologies),
         startDate: normDate(pr.startDate), endDate: normDate(pr.endDate),
-      }) : null),
+      }) : null;
+    }),
     certifications: arr(raw.certifications, (c) =>
       str(c.name) ? withId({
         name: str(c.name), issuer: str(c.issuer), date: normDate(c.date),
@@ -132,13 +137,13 @@ export function normalizeParsedCV(raw) {
       (str(a.role) || str(a.organization)) ? withId({
         role: str(a.role), organization: str(a.organization), type: normActivityType(a.type),
         location: str(a.location), startDate: normDate(a.startDate), endDate: normDate(a.endDate),
-        current: bool(a.current), description: str(a.description),
+        current: bool(a.current), description: bullets(a.description),
       }) : null),
     achievements: arr(raw.achievements, (a) =>
       (str(a.title) || str(a.rank)) ? withId({
         title: str(a.title), type: str(a.type) || 'Compétition', rank: str(a.rank),
         competition: str(a.competition), date: normDate(a.date), location: str(a.location),
-        description: str(a.description),
+        description: bullets(a.description),
       }) : null),
   };
 

@@ -7,7 +7,7 @@
 // validé, limite de débit par adresse IP (au mieux : mémoire de l'instance).
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 const MAX_BODY_BYTES = 400 * 1024;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const RATE_MAX = 40;
@@ -76,12 +76,19 @@ export async function handleGeminiRequest({ method, headers = {}, rawBody = '', 
   }
   const forwarded = Object.fromEntries(ALLOWED_FIELDS.filter((f) => f in payload).map((f) => [f, payload[f]]));
 
-  const model = String(env.GEMINI_MODEL || env.VITE_GEMINI_MODEL || DEFAULT_MODEL).trim();
+  const model = String(env.GEMINI_MODEL || env.VITE_GEMINI_MODEL || DEFAULT_MODEL)
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
+    .trim()
+    .replace(/^models\//i, '');
   if (!/^gemini-[\w.-]+$/.test(model)) return error(500, `Modèle Gemini invalide côté serveur : « ${model} ».`);
-  // Les modèles « 2.5 flash » réfléchissent par défaut : inutile pour de l'extraction
-  // structurée (latence et jetons en plus), on désactive.
-  if (/2\.5-flash/.test(model) && forwarded.generationConfig && !forwarded.generationConfig.thinkingConfig) {
-    forwarded.generationConfig = { ...forwarded.generationConfig, thinkingConfig: { thinkingBudget: 0 } };
+  // Les modèles Gemini 3.5+ et 4 déprécient les paramètres d'échantillonnage.
+  if (/^(?:gemini-3\.[5-9]|gemini-4)/.test(model) && forwarded.generationConfig && typeof forwarded.generationConfig === 'object') {
+    const cfg = { ...forwarded.generationConfig };
+    delete cfg.temperature;
+    delete cfg.topP;
+    delete cfg.topK;
+    forwarded.generationConfig = cfg;
   }
 
   try {

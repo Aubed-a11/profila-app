@@ -70,7 +70,7 @@ export default function Navbar() {
                 )}
                 <Button
                   component={RouterLink}
-                  to="/builder"
+                  to={isBuilder ? '/' : '/builder'}
                   variant="contained"
                   size="small"
                   sx={{ ml: 1 }}
