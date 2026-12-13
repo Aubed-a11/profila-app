@@ -169,3 +169,22 @@ export async function getWeeklyUsage(db, userId, now = new Date()) {
   const since = weekStartUtc(now);
   return { since, resetAt: nextWeekResetUtc(now), ...(await usageSince(db, userId, since)) };
 }
+
+// ── Authentification ────────────────────────────────────────────────────────
+
+/** Compte avec son empreinte de mot de passe (usage interne : jamais renvoyé au client). */
+export async function getUserAuthByEmail(db, email) {
+  const { rows } = await db.query(
+    'SELECT id, email, display_name, plan, password_hash FROM users WHERE email = $1',
+    [normalizeEmail(email)],
+  );
+  return rows[0] || null;
+}
+
+export async function setPasswordHash(db, userId, passwordHash) {
+  const { rows } = await db.query(
+    'UPDATE users SET password_hash = $2, password_updated_at = now() WHERE id = $1 RETURNING id, email',
+    [userId, passwordHash],
+  );
+  return rows[0] || null;
+}

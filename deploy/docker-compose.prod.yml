@@ -1,0 +1,35 @@
+# Production sur la VM2 (serveur Docker) : conteneur « api » = app web + API.
+# Les secrets ne sont pas ici : ils sont écrits par cloud-init dans /etc/profila/app.env
+# (chmod 600, root) à partir d'Azure Key Vault (identité managée de la VM).
+#   docker compose -f deploy/docker-compose.prod.yml up -d --build
+#   docker compose -f deploy/docker-compose.prod.yml exec api npm run user:create -- --email ...
+services:
+  api:
+    build:
+      context: ..
+    image: profila:latest
+    restart: unless-stopped
+    env_file:
+      - /etc/profila/app.env
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      # Système de fichiers en lecture seule : cache npm dans /tmp (tmpfs).
+      NPM_CONFIG_CACHE: /tmp/.npm
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    # Publié uniquement sur l'IP privée de la VM : seul le pare-feu (VM1) peut le joindre,
+    # ce que le NSG du subnet applicatif impose aussi.
+    ports:
+      - "${BIND_IP:-127.0.0.1}:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

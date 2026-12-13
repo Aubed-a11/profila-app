@@ -12,7 +12,7 @@ export function createFakeDb({
   users = [], plans = { free: { tokens: 50000, requests: 30 }, pro: { tokens: 500000, requests: 300 } },
   usage = [], failOn = null, clock = () => new Date(),
 } = {}) {
-  const state = { users: [...users], plans: { ...plans }, usage: [...usage], prefs: [], migrations: [] };
+  const state = { users: [...users], plans: { ...plans }, usage: [...usage], prefs: [], migrations: [], sessions: [] };
   const log = [];
 
   async function query(sql, params = []) {
@@ -20,6 +20,37 @@ export function createFakeDb({
     if (failOn && failOn.test(sql)) throw connectionError();
     const one = (rows) => ({ rows, rowCount: rows.length });
 
+    // ── Authentification (003_auth) ──
+    if (/FROM sessions s JOIN users u/.test(sql)) {
+      const s = state.sessions.find((x) => x.token_hash === params[0] && x.expires_at > clock());
+      const u = s && state.users.find((x) => x.id === s.user_id);
+      return one(u ? [{ id: u.id, email: u.email, display_name: u.display_name, plan: u.plan }] : []);
+    }
+    if (/^\s*INSERT INTO sessions/.test(sql)) {
+      state.sessions.push({ token_hash: params[0], user_id: params[1], expires_at: params[2] });
+      return one([]);
+    }
+    if (/^\s*DELETE FROM sessions WHERE token_hash/.test(sql)) {
+      state.sessions = state.sessions.filter((x) => x.token_hash !== params[0]);
+      return one([]);
+    }
+    if (/^\s*DELETE FROM sessions WHERE user_id = \$1 AND expires_at/.test(sql)) {
+      state.sessions = state.sessions.filter((x) => !(x.user_id === params[0] && x.expires_at < clock()));
+      return one([]);
+    }
+    if (/^\s*DELETE FROM sessions WHERE user_id/.test(sql)) {
+      state.sessions = state.sessions.filter((x) => x.user_id !== params[0]);
+      return one([]);
+    }
+    if (/password_hash FROM users WHERE email/.test(sql)) {
+      return one(state.users.filter((u) => u.email === params[0]).map((u) => ({ password_hash: null, ...u })));
+    }
+    if (/^\s*UPDATE users SET password_hash/.test(sql)) {
+      const u = state.users.find((x) => x.id === params[0]);
+      if (!u) return one([]);
+      u.password_hash = params[1];
+      return one([{ id: u.id, email: u.email }]);
+    }
     if (/FROM users u LEFT JOIN plans/.test(sql)) {
       const u = state.users.find((x) => x.id === params[0]);
       if (!u) return one([]);

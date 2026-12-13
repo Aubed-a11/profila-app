@@ -19,11 +19,11 @@ export default function MentionsLegales() {
         </Section>
 
         <Section title="Données personnelles">
-          <p>Profila ne collecte aucune donnée personnelle. Toutes les informations saisies dans l'application restent exclusivement dans votre navigateur (localStorage). Aucune donnée n'est transmise à un serveur.</p>
+          <p>Le contenu de votre CV reste exclusivement dans votre navigateur (localStorage). Seuls les comptes facultatifs (email, empreinte du mot de passe, consommation de l'IA) sont enregistrés sur le serveur, voir la politique de confidentialité.</p>
         </Section>
 
         <Section title="Cookies">
-          <p>Ce site n'utilise aucun cookie de traçage ou d'analyse. Seul le localStorage est utilisé pour sauvegarder votre CV localement.</p>
+          <p>Ce site n'utilise aucun cookie de traçage ou d'analyse. Le localStorage sauvegarde votre CV localement. Si vous vous connectez à un compte, un cookie de session strictement nécessaire (profila_session) est utilisé, voir la politique de confidentialité.</p>
         </Section>
       </Container>
     </>
