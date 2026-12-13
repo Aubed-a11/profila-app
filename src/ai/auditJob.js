@@ -36,7 +36,7 @@ export async function auditCvAgainstJob(cv, jobText) {
   if (text.length < 30) {
     throw new Error("Colle le texte de l'offre d'emploi (au moins quelques lignes).");
   }
-  const raw = await generateJSON({ prompt: buildJobAuditPrompt(compactCV(cv), text) });
+  const raw = await generateJSON({ prompt: buildJobAuditPrompt(compactCV(cv), text), feature: 'job_coach' });
   const result = normalizeJobAudit(raw);
 
   if (import.meta.env.DEV) {

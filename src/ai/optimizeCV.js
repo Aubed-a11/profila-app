@@ -82,7 +82,7 @@ export async function optimizeCvForJob(cv, jobText) {
   if (text.length < 30) {
     throw new Error("Colle le texte de l'offre d'emploi (au moins quelques lignes).");
   }
-  const raw = await generateJSON({ prompt: buildOptimizePrompt(buildInput(cv), text) });
+  const raw = await generateJSON({ prompt: buildOptimizePrompt(buildInput(cv), text), feature: 'optimize' });
   const suggestions = normalizeOptimizations(raw, cv);
 
   if (import.meta.env.DEV) {

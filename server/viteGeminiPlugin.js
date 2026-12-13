@@ -10,7 +10,7 @@ export function geminiApiPlugin() {
     if (!req.url || req.url.split('?')[0] !== '/api/gemini') return next();
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
-    const { status, json } = await handleGeminiRequest({
+    const { status, json, headers } = await handleGeminiRequest({
       method: req.method,
       headers: req.headers,
       rawBody: Buffer.concat(chunks).toString('utf8'),
@@ -19,6 +19,7 @@ export function geminiApiPlugin() {
     res.statusCode = status;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
+    for (const [name, value] of Object.entries(headers || {})) res.setHeader(name, value);
     res.end(JSON.stringify(json));
   };
 

@@ -22,7 +22,7 @@ export async function parseResumeFromPdf(file, { onProgress } = {}) {
   const lowText = charsPerPage < LOW_TEXT_THRESHOLD;
 
   onProgress?.('analyze');
-  const raw = await generateJSON({ prompt: buildParsePrompt(text) });
+  const raw = await generateJSON({ prompt: buildParsePrompt(text), feature: 'import_pdf' });
 
   onProgress?.('structure');
   const cv = normalizeParsedCV(raw);

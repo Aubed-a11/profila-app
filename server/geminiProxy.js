@@ -5,6 +5,12 @@
 // Protections : POST uniquement, appel depuis le site lui-même (même origine ou
 // origine autorisée), taille de requête bornée, champs Gemini filtrés, modèle
 // validé, limite de débit par adresse IP (au mieux : mémoire de l'instance).
+//
+// Base de données (facultative) : SI DATABASE_URL est définie, chaque appel est
+// rattaché à un utilisateur (en-tête x-profila-user), soumis à son quota
+// hebdomadaire et comptabilisé. Sans DATABASE_URL, rien ne change : le module
+// de quotas et `pg` ne sont même pas importés.
+import { isDbEnabled } from './db/pool.js';
 
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
@@ -14,6 +20,9 @@ const RATE_MAX = 40;
 const ALLOWED_FIELDS = ['contents', 'systemInstruction', 'generationConfig'];
 
 const hits = new Map();
+
+// Chargé à la demande, uniquement quand la base est activée.
+const defaultLoadUsageGuard = async (env) => (await import('./db/usageGuard.js')).createUsageGuard(env);
 
 const error = (status, message) => ({ status, json: { error: { code: status, message } } });
 
@@ -57,7 +66,9 @@ function clientIp(headers = {}) {
  * Traite une requête du site et renvoie { status, json } (réponse de Gemini
  * relayée telle quelle, ou erreur au même format { error: { message } }).
  */
-export async function handleGeminiRequest({ method, headers = {}, rawBody = '', env = process.env, fetchImpl = fetch }) {
+export async function handleGeminiRequest({
+  method, headers = {}, rawBody = '', env = process.env, fetchImpl = fetch, loadUsageGuard = defaultLoadUsageGuard,
+}) {
   if (method !== 'POST') return error(405, 'Méthode non autorisée.');
   if (!isAllowedOrigin(headers, env)) return error(403, 'Origine non autorisée.');
   if (Buffer.byteLength(rawBody || '') > MAX_BODY_BYTES) return error(413, 'Requête trop volumineuse.');
@@ -91,6 +102,21 @@ export async function handleGeminiRequest({ method, headers = {}, rawBody = '', 
     forwarded.generationConfig = cfg;
   }
 
+  // Quota hebdomadaire (base activée uniquement) : on ne contacte jamais Gemini
+  // sans pouvoir compter l'appel.
+  let guard = null;
+  const userId = String(headers['x-profila-user'] || '').trim();
+  if (isDbEnabled(env)) {
+    try {
+      guard = await loadUsageGuard(env);
+    } catch {
+      console.error('[db] module de quotas indisponible');
+      return { status: 503, json: { error: { code: 503, status: 'DB_UNAVAILABLE', message: 'Service de comptes momentanément indisponible. Réessaie dans quelques minutes.' } } };
+    }
+    const verdict = await guard.check({ userId });
+    if (!verdict.ok) return verdict.response;
+  }
+
   try {
     const res = await fetchImpl(`${GEMINI_ENDPOINT}/${model}:generateContent`, {
       method: 'POST',
@@ -99,6 +125,10 @@ export async function handleGeminiRequest({ method, headers = {}, rawBody = '', 
     });
     let json;
     try { json = await res.json(); } catch { json = { error: { message: `Réponse illisible de Gemini (${res.status}).` } }; }
+    if (guard && res.status >= 200 && res.status < 300) {
+      // Ne lève jamais d'exception : un échec d'écriture n'affecte pas la réponse.
+      await guard.record({ userId, feature: body.feature, model, usageMetadata: json?.usageMetadata });
+    }
     return { status: res.status, json };
   } catch (e) {
     return error(502, `Gemini injoignable : ${e.message}`);
