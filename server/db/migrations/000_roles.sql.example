@@ -1,0 +1,24 @@
+-- EXEMPLE, NON exécuté par `npm run db:migrate` (extension .example).
+-- À lancer une seule fois, à la main, par un administrateur connecté à la base
+-- (psql en tant que superuser), AVANT d'appliquer les migrations avec le rôle applicatif.
+--
+-- But : l'application se connecte avec un rôle SANS privilège superuser, qui ne peut
+-- que lire et écrire ses propres tables. Remplacez CHANGE_ME par un mot de passe long
+-- et aléatoire, conservé uniquement dans le .env de la VM (chmod 600) ou dans Azure
+-- Key Vault. Ne committez JAMAIS la version remplie de ce fichier.
+
+CREATE ROLE profila_app LOGIN PASSWORD 'CHANGE_ME'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+
+CREATE DATABASE profila OWNER profila_app;
+
+-- Dans la base profila : personne d'autre ne peut créer d'objets dans le schéma public.
+\connect profila
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT USAGE, CREATE ON SCHEMA public TO profila_app;
+
+-- Variante plus stricte (rôle de migration séparé du rôle d'exécution) :
+--   le rôle profila_migrator possède les tables et lance `npm run db:migrate` ;
+--   le rôle profila_app reçoit seulement :
+--   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO profila_app;
+--   GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO profila_app;

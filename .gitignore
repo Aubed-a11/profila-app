@@ -29,6 +29,9 @@ pnpm-debug.log*
 .env
 .env.local
 .env.*.local
+# Toute variante (.env.production, .env.azure...) : seul le modèle est suivi.
+.env.*
+!.env.example
 
 # Sorties de tests
 e2e-screenshots/

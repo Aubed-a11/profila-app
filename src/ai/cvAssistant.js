@@ -359,6 +359,7 @@ export async function askAssistant({ cv, messages, jobText, pages }) {
     systemInstruction: buildAssistantSystemPrompt(cv, { jobText, pages }),
     contents: toGeminiContents(messages),
     temperature: 0.4,
+    feature: 'assistant',
   });
   return normalizeAssistantResponse(raw, cv);
 }

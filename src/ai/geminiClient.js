@@ -5,6 +5,21 @@ const ENDPOINT = '/api/gemini';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Identifiant du compte (uniquement si la base de données est activée côté serveur).
+// En attendant l'authentification, il est lu dans localStorage s'il existe ;
+// sans identifiant, aucun en-tête n'est ajouté et la requête reste identique.
+export const USER_ID_STORAGE_KEY = 'profila.userId';
+function storedUserId() {
+  try {
+    return typeof localStorage === 'undefined' ? '' : String(localStorage.getItem(USER_ID_STORAGE_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+// Erreurs émises par le serveur Profila (comptes et quotas) : message déjà rédigé en français.
+const PROFILA_ERRORS = ['QUOTA_EXCEEDED', 'UNAUTHENTICATED', 'DB_UNAVAILABLE'];
+
 // Traduit le refus de Google en cause précise et en action pour l'administrateur.
 export function explainKeyError(detail = '', errorBody = null) {
   const reasons = (errorBody?.details || []).map((d) => d?.reason).filter(Boolean).join(' ');
@@ -46,7 +61,7 @@ function parseRetryMs(errorBody, message) {
  * `systemInstruction` (consignes et contexte rafraîchis à chaque appel).
  */
 export async function generateJSON({
-  prompt, contents, systemInstruction, temperature = 0.2, maxRetries = 4, onRetry,
+  prompt, contents, systemInstruction, temperature = 0.2, maxRetries = 4, onRetry, feature,
 } = {}) {
   const generationConfig = { responseMimeType: 'application/json', temperature };
   const payload = {
@@ -54,12 +69,15 @@ export async function generateJSON({
     generationConfig,
   };
   if (systemInstruction) payload.systemInstruction = { parts: [{ text: systemInstruction }] };
-  const body = JSON.stringify({ payload });
+  const body = JSON.stringify(feature ? { payload, feature } : { payload });
+  const headers = { 'Content-Type': 'application/json' };
+  const userId = storedUserId();
+  if (userId) headers['x-profila-user'] = userId;
 
   for (let attempt = 0; ; attempt += 1) {
     let res;
     try {
-      res = await fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+      res = await fetch(ENDPOINT, { method: 'POST', headers, body });
     } catch (e) {
       // Erreur réseau transitoire : on retente quelques fois.
       if (attempt < maxRetries) { await sleep(700 * (attempt + 1)); continue; }
@@ -95,6 +113,11 @@ export async function generateJSON({
     const detail = errorBody?.message || '';
     const gstatus = errorBody?.status || '';
 
+    if (PROFILA_ERRORS.includes(gstatus) && detail) {
+      // Quota hebdomadaire atteint (429), compte requis (401), base indisponible (503) :
+      // pas de nouvel essai automatique, le message est affiché tel quel.
+      throw new Error(detail);
+    }
     if ((res.status === 400 && /API key/i.test(detail)) || (res.status === 403 && /API key|permission|suspend|referer|blocked/i.test(detail))) {
       throw new Error(explainKeyError(detail, errorBody));
     }

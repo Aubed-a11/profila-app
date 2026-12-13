@@ -13,11 +13,12 @@ async function readRawBody(req) {
 }
 
 export default async function handler(req, res) {
-  const { status, json } = await handleGeminiRequest({
+  const { status, json, headers } = await handleGeminiRequest({
     method: req.method,
     headers: req.headers,
     rawBody: req.method === 'POST' ? await readRawBody(req) : '',
   });
   res.setHeader('Cache-Control', 'no-store');
+  for (const [name, value] of Object.entries(headers || {})) res.setHeader(name, value);
   res.status(status).json(json);
 }

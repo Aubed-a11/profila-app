@@ -10,7 +10,12 @@
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "node e2e/builder.e2e.mjs"
+    "test:e2e": "node e2e/builder.e2e.mjs",
+    "db:migrate": "node --env-file-if-exists=.env server/db/migrate.js",
+    "user:create": "node --env-file-if-exists=.env server/db/scripts/createUser.js",
+    "user:set-plan": "node --env-file-if-exists=.env server/db/scripts/setPlan.js",
+    "user:usage": "node --env-file-if-exists=.env server/db/scripts/usage.js",
+    "test:db": "node --env-file-if-exists=.env --test server/db/__integration__/dbIntegration.js"
   },
   "dependencies": {
     "@emotion/react": "^11.13.3",
@@ -24,6 +29,7 @@
     "@mui/material": "^5.16.7",
     "@react-pdf/renderer": "^3.4.4",
     "pdfjs-dist": "^4.10.38",
+    "pg": "^8.23.1",
     "react": "^18.3.1",
     "react-beautiful-dnd": "^13.1.1",
     "react-dom": "^18.3.1",
