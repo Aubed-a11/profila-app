@@ -113,3 +113,59 @@ jobs:
           npx --yes vercel@39 pull --yes --environment=production --token="$VERCEL_TOKEN"
           npx --yes vercel@39 build --prod --token="$VERCEL_TOKEN"
           npx --yes vercel@39 deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+  # Base de données : job ADDITIF, dont `deploy` ne dépend pas. Base PostgreSQL
+  # éphémère propre à la CI (identifiants jetables déclarés ici, aucun secret réel).
+  db-integration:
+    name: Base de données (migrations et intégration)
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: profila_ci
+          POSTGRES_PASSWORD: ci_throwaway_only
+          POSTGRES_DB: profila_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U profila_ci -d profila_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://profila_ci:ci_throwaway_only@localhost:5432/profila_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Migrations (1er passage)
+        run: npm run db:migrate
+      - name: Migrations (2e passage, idempotence)
+        run: |
+          npm run db:migrate | tee migrate2.log
+          grep -q "aucune migration à appliquer" migrate2.log
+      - name: Test d'intégration
+        run: npm run test:db
+      - name: Aucun secret dans le dépôt
+        run: |
+          # Interdit toute chaîne postgres:// avec un mot de passe réel en dehors de
+          # .env.example et de ce workflow. Placeholders acceptés : PASSWORD, CHANGE_ME,
+          # MOT_DE_PASSE, <...>, ${VAR} ou $VAR.
+          found=$(git grep -nIE 'postgres(ql)?://[^:/@[:space:]"'"'"']+:[^@[:space:]]+@' -- . ':!.env.example' ':!.github/workflows/ci.yml' \
+            | grep -vE 'postgres(ql)?://[^:/@[:space:]]+:(PASSWORD|CHANGE_ME|MOT_DE_PASSE|<[^>@]+>|\$\{?[A-Za-z_][A-Za-z0-9_]*\}?)@' || true)
+          if [ -n "$found" ]; then
+            echo "::error::Chaîne de connexion avec mot de passe trouvée dans le dépôt :"
+            echo "$found" | cut -d: -f1,2
+            exit 1
+          fi
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vx '.env.example'; then
+            echo "::error::Fichier .env suivi par Git : il doit rester ignoré."
+            exit 1
+          fi
+          echo "Aucun secret détecté."
