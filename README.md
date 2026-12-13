@@ -208,6 +208,11 @@ la limite hebdomadaire de l'assistant IA (base PostgreSQL privée, par exemple s
 - schéma, quotas, développement local et déploiement Azure : [docs/BASE-DE-DONNEES.md](docs/BASE-DE-DONNEES.md) ;
 - création des comptes, changement de plan, codes d'erreur : [docs/COMPTES-UTILISATEURS.md](docs/COMPTES-UTILISATEURS.md).
 
+### Azure, architecture sécurisée à 3 VM (mini-projet 4)
+Pare-feu et HTTPS (VM1), serveur Docker (VM2), PostgreSQL (VM3), NSG, Key Vault et identités
+managées, déployés par un seul script depuis Azure Cloud Shell : voir
+[docs/DEPLOIEMENT-AZURE.md](docs/DEPLOIEMENT-AZURE.md).
+
 ### Hébergement statique (Apache, Nginx…)
 Le contenu de `dist/` peut être servi tel quel ; le `.htaccess` fourni gère le routage et le type MIME
 des modules de pdf.js. Les fonctions IA ne sont alors pas disponibles, faute de fonction serveur.
