@@ -107,6 +107,9 @@ Toutes ces variables sont lues **côté serveur** uniquement (fonction `/api/gem
 | `GEMINI_API_KEY` | Pour les fonctions IA | Clé de l'API Gemini ([Google AI Studio](https://aistudio.google.com/app/apikey)). |
 | `GEMINI_MODEL` | Non | Modèle utilisé. Par défaut : `gemini-3.5-flash-lite`. |
 | `ALLOWED_ORIGINS` | Non | Domaines supplémentaires autorisés à appeler `/api/gemini`, séparés par des virgules. Le domaine du site est toujours autorisé. |
+| `DATABASE_URL` | Non | Base PostgreSQL facultative (comptes, préférences, quotas hebdomadaires de l'IA). Absente : comportement inchangé. Voir [docs/BASE-DE-DONNEES.md](docs/BASE-DE-DONNEES.md). |
+| `DATABASE_SSL_CA` | Non | Certificat PEM de l'autorité du serveur PostgreSQL, pour vérifier son identité. |
+| `WEEKLY_TOKEN_QUOTA`, `WEEKLY_REQUEST_QUOTA` | Non | Quotas par défaut si le plan d'un utilisateur est introuvable (50 000 tokens et 30 requêtes). |
 
 > **Important :** ne préfixez jamais la clé par `VITE_`. Toute variable `VITE_*` est intégrée en clair
 > dans le JavaScript livré au navigateur. Les fichiers `.env` et `.env.local` sont ignorés par Git.
@@ -123,6 +126,11 @@ Toutes ces variables sont lues **côté serveur** uniquement (fonction `/api/gem
 | `npm run lint` | Analyse ESLint (zéro avertissement toléré). |
 | `npm test` | Tests Vitest : helpers, migration, analyse ATS, assistant, relais Gemini, rendu PDF. |
 | `npm run test:e2e` | Scénario Playwright complet sur un build servi (Gemini simulé). |
+| `npm run db:migrate` | Applique les migrations SQL (base activée uniquement). |
+| `npm run test:db` | Test d'intégration sur une vraie base jetable (`DATABASE_URL` requise). |
+| `npm run user:create -- --email <email>` | Crée un compte (voir [docs/COMPTES-UTILISATEURS.md](docs/COMPTES-UTILISATEURS.md)). |
+| `npm run user:set-plan -- --email <email> --plan pro` | Change le plan d'un compte. |
+| `npm run user:usage -- --email <email>` | Affiche l'usage de la semaine et le quota. |
 
 ---
 
@@ -188,6 +196,17 @@ Le workflow `.github/workflows/ci.yml` s'exécute sur chaque push et pull reques
 3. **Déploiement** (sur `main`) : déploiement Vercel par la CLI si les secrets `VERCEL_TOKEN`,
    `VERCEL_ORG_ID` et `VERCEL_PROJECT_ID` sont définis dans GitHub ; sinon l'étape est ignorée et
    l'intégration Git de Vercel assure le déploiement.
+
+4. **Base de données** (job additif `db-integration`, après la qualité) : PostgreSQL 16 éphémère,
+   migrations appliquées deux fois, test d'intégration et contrôle d'absence de secret. Le déploiement
+   n'en dépend pas.
+
+### Base de données et comptes (facultatif)
+Sans `DATABASE_URL`, le site fonctionne exactement comme décrit ci-dessus. Pour activer les comptes et
+la limite hebdomadaire de l'assistant IA (base PostgreSQL privée, par exemple sur Azure) :
+
+- schéma, quotas, développement local et déploiement Azure : [docs/BASE-DE-DONNEES.md](docs/BASE-DE-DONNEES.md) ;
+- création des comptes, changement de plan, codes d'erreur : [docs/COMPTES-UTILISATEURS.md](docs/COMPTES-UTILISATEURS.md).
 
 ### Hébergement statique (Apache, Nginx…)
 Le contenu de `dist/` peut être servi tel quel ; le `.htaccess` fourni gère le routage et le type MIME
