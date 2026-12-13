@@ -129,6 +129,7 @@ Toutes ces variables sont lues **côté serveur** uniquement (fonction `/api/gem
 | `npm run db:migrate` | Applique les migrations SQL (base activée uniquement). |
 | `npm run test:db` | Test d'intégration sur une vraie base jetable (`DATABASE_URL` requise). |
 | `npm run user:create -- --email <email>` | Crée un compte (voir [docs/COMPTES-UTILISATEURS.md](docs/COMPTES-UTILISATEURS.md)). |
+| `npm run user:set-password -- --email <email>` | Définit le mot de passe d'un compte (saisie masquée) et ferme ses sessions. |
 | `npm run user:set-plan -- --email <email> --plan pro` | Change le plan d'un compte. |
 | `npm run user:usage -- --email <email>` | Affiche l'usage de la semaine et le quota. |
 
@@ -206,7 +207,13 @@ Sans `DATABASE_URL`, le site fonctionne exactement comme décrit ci-dessus. Pour
 la limite hebdomadaire de l'assistant IA (base PostgreSQL privée, par exemple sur Azure) :
 
 - schéma, quotas, développement local et déploiement Azure : [docs/BASE-DE-DONNEES.md](docs/BASE-DE-DONNEES.md) ;
-- création des comptes, changement de plan, codes d'erreur : [docs/COMPTES-UTILISATEURS.md](docs/COMPTES-UTILISATEURS.md).
+- création des comptes, changement de plan, codes d'erreur : [docs/COMPTES-UTILISATEURS.md](docs/COMPTES-UTILISATEURS.md) ;
+- inscription, connexion, sessions et sécurité des mots de passe : [docs/AUTHENTIFICATION.md](docs/AUTHENTIFICATION.md).
+
+### Azure, architecture sécurisée à 3 VM (mini-projet 4)
+Pare-feu et HTTPS (VM1), serveur Docker (VM2), PostgreSQL (VM3), NSG, Key Vault et identités
+managées, déployés par un seul script depuis Azure Cloud Shell : voir
+[docs/DEPLOIEMENT-AZURE.md](docs/DEPLOIEMENT-AZURE.md).
 
 ### Hébergement statique (Apache, Nginx…)
 Le contenu de `dist/` peut être servi tel quel ; le `.htaccess` fourni gère le routage et le type MIME

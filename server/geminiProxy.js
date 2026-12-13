@@ -7,7 +7,7 @@
 // validé, limite de débit par adresse IP (au mieux : mémoire de l'instance).
 //
 // Base de données (facultative) : SI DATABASE_URL est définie, chaque appel est
-// rattaché à un utilisateur (en-tête x-profila-user), soumis à son quota
+// rattaché à l'utilisateur connecté (cookie de session, voir server/auth/), soumis à son quota
 // hebdomadaire et comptabilisé. Sans DATABASE_URL, rien ne change : le module
 // de quotas et `pg` ne sont même pas importés.
 import { isDbEnabled } from './db/pool.js';
@@ -105,13 +105,23 @@ export async function handleGeminiRequest({
   // Quota hebdomadaire (base activée uniquement) : on ne contacte jamais Gemini
   // sans pouvoir compter l'appel.
   let guard = null;
-  const userId = String(headers['x-profila-user'] || '').trim();
+  let userId = '';
   if (isDbEnabled(env)) {
+    const dbDown = { status: 503, json: { error: { code: 503, status: 'DB_UNAVAILABLE', message: 'Service de comptes momentanément indisponible. Réessaie dans quelques minutes.' } } };
     try {
       guard = await loadUsageGuard(env);
     } catch {
       console.error('[db] module de quotas indisponible');
-      return { status: 503, json: { error: { code: 503, status: 'DB_UNAVAILABLE', message: 'Service de comptes momentanément indisponible. Réessaie dans quelques minutes.' } } };
+      return dbDown;
+    }
+    try {
+      // Session (cookie) d'abord ; l'en-tête brut n'est lu que par les garde-fous de test.
+      userId = guard.resolveUserId
+        ? await guard.resolveUserId(headers)
+        : String(headers['x-profila-user'] || '').trim();
+    } catch (e) {
+      console.error(`[db] identification impossible (${e?.code || 'ERR'})`);
+      return dbDown;
     }
     const verdict = await guard.check({ userId });
     if (!verdict.ok) return verdict.response;

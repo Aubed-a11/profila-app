@@ -1,0 +1,85 @@
+#cloud-config
+# VM3 : PostgreSQL 16, subnet privé, sans IP publique. TLS obligatoire (hostssl),
+# connexions acceptées uniquement depuis le subnet applicatif. Le mot de passe du rôle
+# applicatif est lu dans Azure Key Vault avec l'identité managée de la VM.
+package_update: true
+packages:
+  - postgresql
+  - nftables
+  - jq
+  - curl
+
+write_files:
+  - path: /etc/nftables.conf
+    permissions: '0644'
+    content: |
+      #!/usr/sbin/nft -f
+      flush ruleset
+      table inet filter {
+        chain input {
+          type filter hook input priority 0; policy drop;
+          ct state established,related accept
+          iif lo accept
+          ip protocol icmp accept
+          ip saddr { 168.63.129.16, 169.254.169.254 } accept
+          ip saddr @@APP_SUBNET@@ tcp dport 5432 accept
+        }
+        chain forward { type filter hook forward priority 0; policy drop; }
+        chain output { type filter hook output priority 0; policy accept; }
+      }
+
+  - path: /usr/local/lib/profila/kv-secret.sh
+    permissions: '0750'
+    content: |
+      #!/bin/bash
+      # Usage : kv-secret.sh <nom> -> valeur du secret (identité managée, sans az cli).
+      set -euo pipefail
+      name="$1"
+      for i in $(seq 1 60); do
+        token=$(curl -sf -H Metadata:true \
+          "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net" \
+          | jq -r .access_token) || token=""
+        if [ -n "$token" ]; then
+          value=$(curl -sf -H "Authorization: Bearer $token" \
+            "https://@@KV_NAME@@.vault.azure.net/secrets/${name}?api-version=7.4" | jq -r .value) || value=""
+          if [ -n "$value" ] && [ "$value" != "null" ]; then printf '%s' "$value"; exit 0; fi
+        fi
+        sleep 10   # attribution de rôle en cours de propagation
+      done
+      echo "Secret ${name} illisible" >&2
+      exit 1
+
+  - path: /usr/local/sbin/profila-db-setup.sh
+    permissions: '0750'
+    content: |
+      #!/bin/bash
+      set -euo pipefail
+      PGVER=$(ls /etc/postgresql | sort -V | tail -1)
+      CONF=/etc/postgresql/${PGVER}/main
+      # Écoute sur l'IP privée uniquement (et localhost pour l'administration).
+      sed -i "s/^#\?listen_addresses.*/listen_addresses = 'localhost,@@DB_IP@@'/" ${CONF}/postgresql.conf
+      sed -i "s/^#\?ssl = .*/ssl = on/" ${CONF}/postgresql.conf
+      sed -i "s/^#\?password_encryption.*/password_encryption = scram-sha-256/" ${CONF}/postgresql.conf
+      grep -q "^ssl_min_protocol_version" ${CONF}/postgresql.conf || echo "ssl_min_protocol_version = 'TLSv1.2'" >> ${CONF}/postgresql.conf
+      # Seule règle réseau : TLS obligatoire, base profila, rôle applicatif, subnet app.
+      grep -q "profila_app" ${CONF}/pg_hba.conf || \
+        echo "hostssl profila profila_app @@APP_SUBNET@@ scram-sha-256" >> ${CONF}/pg_hba.conf
+      systemctl restart postgresql
+
+      PW=$(/usr/local/lib/profila/kv-secret.sh db-app-password)
+      # Rôle applicatif sans privilège superuser, propriétaire de sa base uniquement.
+      sudo -u postgres psql -v ON_ERROR_STOP=1 -q -v pw="$PW" <<'SQL'
+      SELECT 'CREATE ROLE profila_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION'
+       WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'profila_app') \gexec
+      ALTER ROLE profila_app PASSWORD :'pw';
+      SELECT 'CREATE DATABASE profila OWNER profila_app'
+       WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'profila') \gexec
+      SQL
+      sudo -u postgres psql -q -d profila -c "REVOKE ALL ON SCHEMA public FROM PUBLIC; GRANT USAGE, CREATE ON SCHEMA public TO profila_app;"
+      unset PW
+      echo "DB: PostgreSQL prêt"
+
+runcmd:
+  - systemctl enable --now nftables
+  - nft -f /etc/nftables.conf
+  - /usr/local/sbin/profila-db-setup.sh

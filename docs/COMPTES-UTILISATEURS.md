@@ -124,7 +124,7 @@ La limite est atteinte dès que les tokens **ou** les requêtes atteignent le qu
 
 | Code | Signification | Gemini appelé ? |
 |---|---|---|
-| `401` | Identifiant utilisateur absent, invalide ou inconnu (base activée). | non |
+| `401` | Pas de session valide : l'utilisateur doit se connecter (base activée). | non |
 | `429` | Quota hebdomadaire atteint (`status: QUOTA_EXCEEDED`), avec `Retry-After`. Un `429` sans ce statut reste la limite par IP existante ou celle de Google. | non |
 | `503` | Base de données injoignable (`status: DB_UNAVAILABLE`) : l'appel est refusé plutôt que non compté. | non |
 
@@ -150,10 +150,11 @@ Retry-After: 37165
 
 Le site affiche directement le champ `message` dans l'interface de l'assistant.
 
-## 6. Limites actuelles
+## 6. Connexion
 
-- Pas encore d'inscription en libre-service ni de connexion : les comptes sont créés par script.
-  L'authentification est prévue dans une PR suivante ; elle remplacera la saisie manuelle de
-  `profila.userId`.
-- D'ici là, l'identifiant n'est pas un secret d'authentification : ne pas activer `DATABASE_URL` sur
-  le site public tant que l'authentification n'est pas en place.
+Depuis la branche `feat/auth`, les utilisateurs créent leur compte et se connectent sur `/connexion`
+(voir [AUTHENTIFICATION.md](AUTHENTIFICATION.md)). Un compte créé par `user:create` n'a pas de mot
+de passe : le définir avec `npm run user:set-password -- --email <email>`.
+
+L'identifiant stocké dans `localStorage` (`profila.userId`) et l'en-tête `x-profila-user` ne sont plus
+acceptés par le serveur, sauf si `AUTH_ALLOW_USER_HEADER=true` (tests uniquement).

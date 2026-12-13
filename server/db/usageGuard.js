@@ -5,6 +5,7 @@
 // Après l'appel : enregistre l'usage réel ; un échec d'écriture n'affecte jamais la réponse.
 import { getPool, safeErrorCode } from './pool.js';
 import { getUserWithPlan, getWeeklyUsage, isUuid, recordTokenUsage } from './repositories.js';
+import { getSessionUser, sessionTokenFrom } from '../auth/session.js';
 
 export const USER_HEADER = 'x-profila-user';
 export const FEATURES = ['import_pdf', 'assistant', 'job_coach', 'optimize', 'other'];
@@ -43,7 +44,7 @@ const frDate = (d) => new Intl.DateTimeFormat('fr-FR', {
  */
 export async function checkQuota({ db, userId, env = process.env, now = new Date() }) {
   if (!isUuid(userId)) {
-    return { ok: false, response: fail(401, 'UNAUTHENTICATED', 'Identifiant utilisateur manquant ou invalide : connecte-toi pour utiliser l’assistant IA.') };
+    return { ok: false, response: fail(401, 'UNAUTHENTICATED', 'Connecte-toi ou crée un compte pour utiliser l’assistant IA.') };
   }
   try {
     const user = await getUserWithPlan(db, userId);
@@ -99,6 +100,27 @@ export async function recordUsage({ db, userId, feature, model, usageMetadata })
   }
 }
 
+/**
+ * L'en-tête x-profila-user (identifiant brut, sans preuve) n'est accepté que si
+ * AUTH_ALLOW_USER_HEADER=true : utile pour les scripts et les tests, jamais en production.
+ */
+export const userHeaderAllowed = (env = process.env) => String(env.AUTH_ALLOW_USER_HEADER || '').toLowerCase() === 'true';
+
+/**
+ * Identifie l'auteur de la requête : d'abord la session (cookie HttpOnly posé à la
+ * connexion), sinon l'en-tête x-profila-user si autorisé. Renvoie '' si inconnu.
+ * Lève une exception si la base ne répond pas (le relais répond alors 503).
+ */
+export async function resolveUserId({ db, headers = {}, env = process.env }) {
+  const token = sessionTokenFrom(headers);
+  if (token) {
+    const user = await getSessionUser(db, token);
+    if (user) return user.id;
+  }
+  if (userHeaderAllowed(env)) return String(headers[USER_HEADER] || '').trim();
+  return '';
+}
+
 /** Fabrique le garde-fou branché sur le pool partagé (utilisé par geminiProxy). */
 export async function createUsageGuard(env = process.env) {
   let db;
@@ -110,6 +132,10 @@ export async function createUsageGuard(env = process.env) {
   }
   const unavailable = { ok: false, response: fail(503, 'DB_UNAVAILABLE', 'Service de comptes momentanément indisponible. Réessaie dans quelques minutes.') };
   return {
+    resolveUserId: async (headers) => {
+      if (!db) throw Object.assign(new Error('base indisponible'), { code: 'DB_UNAVAILABLE' });
+      return resolveUserId({ db, headers, env });
+    },
     check: (args) => (db ? checkQuota({ db, env, ...args }) : Promise.resolve(unavailable)),
     record: (args) => (db ? recordUsage({ db, ...args }) : Promise.resolve(false)),
   };

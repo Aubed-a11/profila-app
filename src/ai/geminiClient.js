@@ -5,9 +5,9 @@ const ENDPOINT = '/api/gemini';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Identifiant du compte (uniquement si la base de données est activée côté serveur).
-// En attendant l'authentification, il est lu dans localStorage s'il existe ;
-// sans identifiant, aucun en-tête n'est ajouté et la requête reste identique.
+// Le compte est identifié par le cookie de session (HttpOnly), envoyé automatiquement.
+// L'identifiant brut lu dans localStorage n'est accepté par le serveur que si
+// AUTH_ALLOW_USER_HEADER=true (tests) ; sans lui, aucun en-tête n'est ajouté.
 export const USER_ID_STORAGE_KEY = 'profila.userId';
 function storedUserId() {
   try {
