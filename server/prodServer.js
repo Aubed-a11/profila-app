@@ -8,11 +8,13 @@ import { stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { handleGeminiRequest } from './geminiProxy.js';
+import { authActionFromPath, handleAuthRequest } from './auth/authHandler.js';
 import { closePool } from './db/pool.js';
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)), process.env.STATIC_DIR || 'dist');
 const PORT = Number(process.env.PORT) || 8080;
 const MAX_BODY = 512 * 1024;
+const MAX_AUTH_BODY = 8 * 1024;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -97,12 +99,12 @@ async function serveStatic(req, res) {
 }
 
 /** Corps de la requête, ou null s'il dépasse MAX_BODY (réponse 413 sans tout lire). */
-async function readBody(req) {
+async function readBody(req, max = MAX_BODY) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) return null;
+    if (size > max) return null;
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString('utf8');
@@ -123,6 +125,24 @@ export function createAppServer() {
           return res.end(JSON.stringify({ error: { code: 413, message: 'Requête trop volumineuse.' } }));
         }
         const { status, json, headers } = await handleGeminiRequest({ method: req.method, headers: req.headers, rawBody });
+        res.writeHead(status, {
+          ...BASE_HEADERS,
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+          ...(headers || {}),
+        });
+        return res.end(JSON.stringify(json));
+      }
+      const authAction = authActionFromPath(path);
+      if (authAction) {
+        const rawBody = req.method === 'POST' ? await readBody(req, MAX_AUTH_BODY) : '';
+        if (rawBody === null) {
+          res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8', Connection: 'close' });
+          return res.end(JSON.stringify({ error: { code: 413, message: 'Requête trop volumineuse.' } }));
+        }
+        const { status, json, headers } = await handleAuthRequest({
+          action: authAction, method: req.method, headers: req.headers, rawBody,
+        });
         res.writeHead(status, {
           ...BASE_HEADERS,
           'Content-Type': 'application/json; charset=utf-8',

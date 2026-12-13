@@ -93,6 +93,9 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       WEEKLY_TOKEN_QUOTA: "50000"
       WEEKLY_REQUEST_QUOTA: "30"
+      AUTH_ALLOW_SIGNUP: "true"
+      COOKIE_SECURE: "true"
+      AUTH_ALLOW_USER_HEADER: "false"
       NPM_CONFIG_CACHE: /tmp/.npm
       NPM_CONFIG_UPDATE_NOTIFIER: "false"
     # Migrations puis démarrage du serveur.

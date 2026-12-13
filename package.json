@@ -15,6 +15,7 @@
     "user:create": "node --env-file-if-exists=.env server/db/scripts/createUser.js",
     "user:set-plan": "node --env-file-if-exists=.env server/db/scripts/setPlan.js",
     "user:usage": "node --env-file-if-exists=.env server/db/scripts/usage.js",
+    "user:set-password": "node --env-file-if-exists=.env server/db/scripts/setPassword.js",
     "test:db": "node --env-file-if-exists=.env --test server/db/__integration__/dbIntegration.js"
   },
   "dependencies": {

@@ -20,13 +20,15 @@ function fakeClient({ failOn } = {}) {
 }
 
 describe('migrations', () => {
-  it('le dossier contient 001 puis 002, et ignore le fichier .example', async () => {
+  it('le dossier contient 001, 002 puis 003, et ignore le fichier .example', async () => {
     const list = await loadMigrations();
-    expect(list.map((m) => m.version)).toEqual(['001_init', '002_plans']);
+    expect(list.map((m) => m.version)).toEqual(['001_init', '002_plans', '003_auth']);
     expect(list.every((m) => !m.file.endsWith('.example'))).toBe(true);
     // Idempotence du SQL lui-même.
     expect(list[0].sql).toMatch(/CREATE TABLE IF NOT EXISTS users/);
     expect(list[1].sql).toMatch(/ON CONFLICT \(code\) DO NOTHING/);
+    expect(list[2].sql).toMatch(/ADD COLUMN IF NOT EXISTS password_hash/);
+    expect(list[2].sql).toMatch(/CREATE TABLE IF NOT EXISTS sessions/);
   });
 
   it('applique dans l’ordre, chacune dans sa transaction, sous verrou', async () => {

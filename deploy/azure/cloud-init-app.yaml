@@ -72,6 +72,9 @@ write_files:
         echo "GEMINI_API_KEY=${GEMINI}"
         echo "WEEKLY_TOKEN_QUOTA=50000"
         echo "WEEKLY_REQUEST_QUOTA=30"
+        echo "AUTH_ALLOW_SIGNUP=true"
+        echo "COOKIE_SECURE=true"
+        echo "AUTH_ALLOW_USER_HEADER=false"
       } > /etc/profila/app.env.tmp
       mv /etc/profila/app.env.tmp /etc/profila/app.env
       chmod 600 /etc/profila/app.env
