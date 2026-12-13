@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { Box, CircularProgress } from '@mui/material';
 import AppLayout from '@components/layout/AppLayout';
+import RequireAuth from '@components/common/RequireAuth';
 
 const HomePage    = lazy(() => import('@pages/HomePage'));
 const BuilderPage = lazy(() => import('@pages/BuilderPage'));
@@ -29,7 +30,9 @@ export default function App() {
         } />
         <Route path="/builder" element={
           <AppLayout hideFooter>
-            <BuilderPage />
+            <RequireAuth>
+              <BuilderPage />
+            </RequireAuth>
           </AppLayout>
         } />
         <Route path="/mentions-legales" element={

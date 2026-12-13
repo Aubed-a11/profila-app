@@ -38,8 +38,8 @@ export default function AuthPage() {
   } else if (status === 'disabled') {
     content = (
       <Alert severity="info">
-        Les comptes ne sont pas activés sur ce serveur. L’éditeur de CV reste utilisable sans compte ;
-        seul l’assistant IA demande une connexion quand la base de données est activée.
+        Les comptes ne sont pas activés sur ce serveur (aucune base de données configurée) :
+        l’éditeur de CV est accessible sans connexion.
       </Alert>
     );
   } else if (status === 'authenticated') {
@@ -98,7 +98,7 @@ export default function AuthPage() {
             Mon compte Profila
           </Typography>
           <Typography color="text.secondary" sx={{ mb: 3, textAlign: 'center' }}>
-            Le compte donne accès à l’assistant IA, avec un quota hebdomadaire.
+            Connecte-toi pour créer ton CV et utiliser l’assistant IA (quota hebdomadaire).
           </Typography>
           {content}
         </Paper>
