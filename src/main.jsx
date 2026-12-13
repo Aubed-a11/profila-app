@@ -9,6 +9,7 @@ import '@fontsource/inter/600.css';
 import '@fontsource/inter/700.css';
 import { AppThemeProvider } from '@context/ThemeContext';
 import { CVProvider } from '@context/CVContext';
+import { AuthProvider } from '@context/AuthContext';
 import App from './App';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -16,9 +17,11 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <HelmetProvider>
       <BrowserRouter>
         <AppThemeProvider>
-          <CVProvider>
-            <App />
-          </CVProvider>
+          <AuthProvider>
+            <CVProvider>
+              <App />
+            </CVProvider>
+          </AuthProvider>
         </AppThemeProvider>
       </BrowserRouter>
     </HelmetProvider>

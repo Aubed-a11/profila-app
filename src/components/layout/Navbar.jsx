@@ -3,13 +3,43 @@ import { Link as RouterLink, useLocation } from 'react-router-dom';
 import {
   AppBar, Toolbar, Box, Button, IconButton, Drawer,
   List, ListItem, ListItemButton, ListItemText, Divider,
-  Typography, useScrollTrigger, Slide, useTheme, useMediaQuery, Tooltip,
+  Typography, useScrollTrigger, Slide, useTheme, useMediaQuery, Tooltip, Menu, MenuItem,
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import CloseIcon from '@mui/icons-material/Close';
 import DarkModeOutlinedIcon from '@mui/icons-material/DarkModeOutlined';
 import LightModeOutlinedIcon from '@mui/icons-material/LightModeOutlined';
+import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
 import { useAppTheme } from '@context/ThemeContext';
+import { useAuth } from '@context/AuthContext';
+
+// Bouton de compte : rien tant que l'état est inconnu ou si les comptes sont désactivés.
+function AccountButton() {
+  const { status, user, logout } = useAuth();
+  const [anchor, setAnchor] = useState(null);
+  if (status === 'anonymous') {
+    return (
+      <Button component={RouterLink} to="/connexion" color="inherit" size="small" sx={{ ml: 1 }}>
+        Se connecter
+      </Button>
+    );
+  }
+  if (status !== 'authenticated') return null;
+  return (
+    <>
+      <Tooltip title={user.email} arrow>
+        <IconButton onClick={(e) => setAnchor(e.currentTarget)} size="small" sx={{ ml: 1 }} aria-label="Mon compte">
+          <AccountCircleOutlinedIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+        <MenuItem disabled>{user.name || user.email} · plan {user.plan}</MenuItem>
+        <MenuItem component={RouterLink} to="/connexion" onClick={() => setAnchor(null)}>Mon compte</MenuItem>
+        <MenuItem onClick={async () => { setAnchor(null); await logout(); }}>Se déconnecter</MenuItem>
+      </Menu>
+    </>
+  );
+}
 
 function HideOnScroll({ children }) {
   const trigger = useScrollTrigger({ threshold: 80 });
@@ -87,6 +117,7 @@ export default function Navbar() {
                     }
                   </IconButton>
                 </Tooltip>
+                <AccountButton />
               </Box>
             )}
 
@@ -101,6 +132,7 @@ export default function Navbar() {
                     }
                   </IconButton>
                 </Tooltip>
+                <AccountButton />
                 <IconButton
                   onClick={() => setMobileOpen(true)}
                   aria-label="Ouvrir le menu"
