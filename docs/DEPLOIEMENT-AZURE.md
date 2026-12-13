@@ -141,3 +141,29 @@ supprime tout.
   configuration Nginx 1.24 vérifiée (`nginx -t`) ; scripts vérifiés (`shellcheck`, `bash -n`).
 - Chaîne complète en local : Nginx HTTPS devant le conteneur, redirection, HSTS, `401` sans compte,
   `403` pour une origine étrangère, `429` de la limitation Nginx.
+
+## Version locale gratuite (démonstration sans abonnement cloud)
+
+La même architecture tourne sur un PC avec Docker Desktop, sans aucun compte cloud :
+
+| Conteneur | Rôle (équivalent Azure) | Réseaux |
+|---|---|---|
+| `edge` | VM1 : point d'entrée HTTPS, limitation de débit, seul port exposé (`127.0.0.1:8443`) | `public`, `dmz` |
+| `app` | VM2 : app web + API, aucun port publié, lecture seule, sans capacités Linux | `dmz`, `data` |
+| `db` | VM3 : PostgreSQL 16, TLS obligatoire (`hostssl`), rôle sans superuser | `data` (interne, sans Internet) |
+
+Le réseau `data` est interne : la base n'a aucun accès à Internet et n'est joignable que par `app`.
+Les mots de passe sont générés aléatoirement au premier lancement dans `deploy/local/.env` (ignoré par Git).
+
+Lancement en une commande, depuis la racine du dépôt :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\local\start.ps1
+```
+
+(Linux ou macOS : `bash deploy/local/start.sh`.) Le script construit l'image, démarre les trois
+conteneurs, crée le compte `demo@profila.local`, puis ouvre https://localhost:8443 (certificat
+autosigné : accepter l'avertissement du navigateur).
+
+Arrêt : `docker compose -f deploy/local/docker-compose.yml down` (données conservées),
+ou `down -v` pour tout effacer.

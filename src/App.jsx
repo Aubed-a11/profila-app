@@ -8,6 +8,7 @@ const BuilderPage = lazy(() => import('@pages/BuilderPage'));
 const MentionsLegales           = lazy(() => import('@pages/MentionsLegales'));
 const PolitiqueConfidentialite  = lazy(() => import('@pages/PolitiqueConfidentialite'));
 const ConditionsUtilisation     = lazy(() => import('@pages/ConditionsUtilisation'));
+const AuthPage    = lazy(() => import('@pages/AuthPage'));
 
 function PageLoader() {
   return (
@@ -44,6 +45,16 @@ export default function App() {
         <Route path="/conditions-utilisation" element={
           <AppLayout>
             <ConditionsUtilisation />
+          </AppLayout>
+        } />
+        <Route path="/connexion" element={
+          <AppLayout>
+            <AuthPage />
+          </AppLayout>
+        } />
+        <Route path="/inscription" element={
+          <AppLayout>
+            <AuthPage />
           </AppLayout>
         } />
         {/* 404-redirect home */}

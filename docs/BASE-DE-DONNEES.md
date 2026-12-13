@@ -74,7 +74,7 @@ Quand `DATABASE_URL` est définie, chaque appel à `/api/gemini` suit ces étape
 (`server/geminiProxy.js` et `server/db/usageGuard.js`) :
 
 1. Les contrôles existants s'appliquent d'abord (méthode, origine, taille, limite par IP).
-2. L'utilisateur est identifié par l'en-tête `x-profila-user` (UUID). Absent, invalide ou inconnu :
+2. L'utilisateur est identifié par son cookie de session (voir [AUTHENTIFICATION.md](AUTHENTIFICATION.md)) ; l'en-tête `x-profila-user` (UUID) n'est lu que si `AUTH_ALLOW_USER_HEADER=true`. Absent, invalide ou inconnu :
    réponse `401`, Gemini n'est pas appelé.
 3. Le quota du plan est lu dans `plans` (ou, si le plan n'y figure pas, dans `WEEKLY_TOKEN_QUOTA`
    et `WEEKLY_REQUEST_QUOTA`), et l'usage de la semaine est calculé depuis **lundi 00:00 UTC**.
@@ -89,10 +89,9 @@ Quand `DATABASE_URL` est définie, chaque appel à `/api/gemini` suit ces étape
 Le contrôle a lieu avant l'appel : le dernier appel autorisé peut donc dépasser légèrement le quota de
 tokens (de la taille d'une réponse). Les appels en erreur côté Gemini ne sont pas comptés.
 
-Côté site, `src/ai/geminiClient.js` ajoute l'en-tête `x-profila-user` seulement si la clé
-`profila.userId` existe dans `localStorage`, et affiche tel quel le message des réponses `401`, `429`
-et `503`. En attendant l'authentification (PR suivante), cette clé est renseignée à la main pour les
-tests : `localStorage.setItem('profila.userId', '<id affiché par npm run user:create>')`.
+Côté site, le navigateur envoie automatiquement le cookie de session posé à la connexion
+(`/connexion`), et `src/ai/geminiClient.js` affiche tel quel le message des réponses `401`, `429`
+et `503`.
 
 > **Important :** activer `DATABASE_URL` en production avant l'authentification réserve l'assistant IA
 > aux comptes créés par script. Les autres visiteurs reçoivent un `401`.

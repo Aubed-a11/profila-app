@@ -1,0 +1,8 @@
+# Scripts et configurations exécutés sous Linux (conteneurs, VM) : fins de ligne LF,
+# même après un clone sous Windows.
+*.sh            text eol=lf
+*.yml           text eol=lf
+*.yaml          text eol=lf
+*.conf          text eol=lf
+Dockerfile      text eol=lf
+deploy/**       text eol=lf

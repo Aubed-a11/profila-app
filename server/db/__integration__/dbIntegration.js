@@ -88,3 +88,45 @@ test('début de semaine identique à date_trunc(\'week\') en UTC', async () => {
   const { rows } = await pool.query("SELECT date_trunc('week', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS start");
   assert.equal(new Date(rows[0].start).toISOString(), weekStartUtc().toISOString());
 });
+
+test('authentification : inscription, session, connexion, déconnexion sur une vraie base', async () => {
+  const { handleAuthRequest, resetAuthAttempts } = await import('../../auth/authHandler.js');
+  const { hashToken } = await import('../../auth/session.js');
+  const { resolveUserId } = await import('../usageGuard.js');
+  resetAuthAttempts();
+  const email = `auth-${Date.now()}@example.test`;
+  const headers = { origin: 'https://profila.test', host: 'profila.test', 'x-forwarded-proto': 'https' };
+  const call = (action, body, extra = {}) => handleAuthRequest({
+    action, method: action === 'me' ? 'GET' : 'POST', headers: { ...headers, ...extra }, rawBody: body ? JSON.stringify(body) : '',
+  });
+  const tokenOf = (res) => /profila_session=([^;]*)/.exec(res.headers['Set-Cookie'])[1];
+  try {
+    const reg = await call('register', { email, password: 'motdepasse42' });
+    assert.equal(reg.status, 201);
+    const token = tokenOf(reg);
+    const stored = await pool.query('SELECT password_hash FROM users WHERE email = $1', [email]);
+    assert.match(stored.rows[0].password_hash, /^scrypt\$/);
+    const sess = await pool.query('SELECT token_hash, expires_at > now() AS valid FROM sessions WHERE user_id = $1', [reg.json.user.id]);
+    assert.equal(sess.rows[0].token_hash, hashToken(token));
+    assert.equal(sess.rows[0].valid, true);
+
+    const me = await call('me', null, { cookie: `profila_session=${token}` });
+    assert.equal(me.status, 200);
+    assert.equal(await resolveUserId({ db: pool, headers: { cookie: `profila_session=${token}` }, env: {} }), reg.json.user.id);
+
+    assert.equal((await call('register', { email, password: 'motdepasse42' })).status, 409);
+    assert.equal((await call('login', { email, password: 'mauvais123456' })).status, 401);
+    const login = await call('login', { email, password: 'motdepasse42' });
+    assert.equal(login.status, 200);
+
+    // Session expirée : refusée.
+    await pool.query("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE token_hash = $1", [hashToken(token)]);
+    assert.equal((await call('me', null, { cookie: `profila_session=${token}` })).json.user, null);
+
+    const out = await call('logout', null, { cookie: `profila_session=${tokenOf(login)}` });
+    assert.equal(out.status, 200);
+    assert.equal((await call('me', null, { cookie: `profila_session=${tokenOf(login)}` })).json.user, null);
+  } finally {
+    await pool.query('DELETE FROM users WHERE email = $1', [email]);
+  }
+});
