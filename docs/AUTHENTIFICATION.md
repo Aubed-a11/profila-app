@@ -77,7 +77,12 @@ argument (il n'apparaît ni dans l'historique du shell ni dans la liste des proc
 
 - Page `/connexion` (et `/inscription`) : onglets « Se connecter » et « Créer un compte ».
 - Barre de navigation : « Se connecter », ou une icône de compte avec « Se déconnecter ».
-- L'éditeur de CV reste utilisable sans compte ; seul l'assistant IA demande une connexion.
+- L'éditeur (`/builder`) est protégé : quand les comptes sont activés, un visiteur non connecté est
+  redirigé vers `/connexion`, puis ramené à l'éditeur après connexion ou inscription.
+- Sans base de données (`DATABASE_URL` absente), il n'y a aucun moyen de se connecter : l'éditeur reste
+  accessible directement, comme avant. **Pour tester l'authentification en local, il faut donc une
+  base** : `docker compose -f docker-compose.db.yml up -d`, `DATABASE_URL` dans `.env`, puis
+  `npm run db:migrate`.
 
 ## 8. Tests
 
