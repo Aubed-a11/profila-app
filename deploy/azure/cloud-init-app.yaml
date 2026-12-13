@@ -1,0 +1,102 @@
+#cloud-config
+# VM2 : serveur Docker (subnet privé, sans IP publique). Conteneur « api » = app web + API.
+# Secrets lus dans Azure Key Vault avec l'identité managée, écrits dans /etc/profila/app.env (600).
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+  - jq
+  - curl
+  - nftables
+
+swap:
+  filename: /swapfile
+  size: 2G
+
+write_files:
+  - path: /etc/nftables.conf
+    permissions: '0644'
+    content: |
+      #!/usr/sbin/nft -f
+      # Règles hôte. Docker ajoute ses propres règles pour le port publié ; le NSG du subnet
+      # et la publication sur l'IP privée limitent déjà l'accès au seul pare-feu (VM1).
+      table inet profila {
+        chain input {
+          type filter hook input priority 0; policy drop;
+          ct state established,related accept
+          iif lo accept
+          iifname "docker0" accept
+          iifname "br-*" accept
+          ip protocol icmp accept
+          ip saddr { 168.63.129.16, 169.254.169.254 } accept
+          ip saddr @@EDGE_SUBNET@@ tcp dport 8080 accept
+        }
+      }
+
+  - path: /usr/local/lib/profila/kv-secret.sh
+    permissions: '0750'
+    content: |
+      #!/bin/bash
+      # Usage : kv-secret.sh <nom> [optionnel] -> valeur du secret (identité managée).
+      set -euo pipefail
+      name="$1"; optional="${2:-}"
+      for i in $(seq 1 60); do
+        token=$(curl -sf -H Metadata:true \
+          "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fvault.azure.net" \
+          | jq -r .access_token) || token=""
+        if [ -n "$token" ]; then
+          code=$(curl -s -o /tmp/kv.json -w '%{http_code}' -H "Authorization: Bearer $token" \
+            "https://@@KV_NAME@@.vault.azure.net/secrets/${name}?api-version=7.4") || code=000
+          if [ "$code" = "200" ]; then jq -r .value /tmp/kv.json; rm -f /tmp/kv.json; exit 0; fi
+          if [ "$code" = "404" ] && [ -n "$optional" ]; then rm -f /tmp/kv.json; exit 0; fi
+        fi
+        sleep 10
+      done
+      rm -f /tmp/kv.json
+      echo "Secret ${name} illisible" >&2
+      exit 1
+
+  - path: /usr/local/sbin/profila-secrets.sh
+    permissions: '0750'
+    content: |
+      #!/bin/bash
+      # (Re)génère /etc/profila/app.env depuis Key Vault. Relancé par profila-update.sh.
+      set -euo pipefail
+      umask 077
+      mkdir -p /etc/profila
+      DB_URL=$(/usr/local/lib/profila/kv-secret.sh database-url)
+      GEMINI=$(/usr/local/lib/profila/kv-secret.sh gemini-api-key optional)
+      {
+        echo "DATABASE_URL=${DB_URL}"
+        echo "GEMINI_API_KEY=${GEMINI}"
+        echo "WEEKLY_TOKEN_QUOTA=50000"
+        echo "WEEKLY_REQUEST_QUOTA=30"
+      } > /etc/profila/app.env.tmp
+      mv /etc/profila/app.env.tmp /etc/profila/app.env
+      chmod 600 /etc/profila/app.env
+
+  - path: /usr/local/sbin/profila-update.sh
+    permissions: '0750'
+    content: |
+      #!/bin/bash
+      # Déploie la dernière version de la branche : git pull, secrets, build, migrations.
+      set -euo pipefail
+      cd /opt/profila
+      git fetch --depth 1 origin @@REPO_BRANCH@@
+      git reset --hard FETCH_HEAD
+      /usr/local/sbin/profila-secrets.sh
+      export BIND_IP=@@APP_IP@@
+      docker compose -f deploy/docker-compose.prod.yml up -d --build
+      for i in $(seq 1 30); do
+        if docker compose -f deploy/docker-compose.prod.yml exec -T api npm run -s db:migrate; then break; fi
+        sleep 10
+      done
+      docker image prune -f >/dev/null
+      echo "APP: version $(git rev-parse --short HEAD) en ligne"
+
+runcmd:
+  - systemctl enable --now nftables
+  - systemctl enable --now docker
+  - git clone --depth 1 --branch @@REPO_BRANCH@@ @@REPO_URL@@ /opt/profila
+  - /usr/local/sbin/profila-update.sh

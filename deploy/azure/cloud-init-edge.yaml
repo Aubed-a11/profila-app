@@ -1,0 +1,168 @@
+#cloud-config
+# VM1 : pare-feu (nftables) + passerelle NAT des subnets privés + reverse proxy HTTPS (Nginx).
+# Seule VM avec une IP publique. Ports ouverts depuis Internet : 80 (redirection + ACME) et 443.
+# Aucun SSH : l'administration passe par « az vm run-command » (Azure RBAC).
+package_update: true
+packages:
+  - nginx
+  - nftables
+  - certbot
+  - openssl
+
+write_files:
+  - path: /etc/sysctl.d/90-profila-router.conf
+    content: |
+      net.ipv4.ip_forward = 1
+      net.ipv4.conf.all.send_redirects = 0
+      net.ipv4.conf.all.accept_redirects = 0
+      net.ipv4.conf.all.rp_filter = 1
+      net.ipv4.tcp_syncookies = 1
+
+  - path: /etc/nftables.conf
+    permissions: '0644'
+    content: |
+      #!/usr/sbin/nft -f
+      flush ruleset
+
+      define PRIVATE = { @@APP_SUBNET@@, @@DATA_SUBNET@@ }
+      define VNET = @@VNET_CIDR@@
+
+      table inet filter {
+        chain input {
+          type filter hook input priority 0; policy drop;
+          ct state established,related accept
+          ct state invalid drop
+          iif lo accept
+          ip protocol icmp icmp type { echo-request, destination-unreachable, time-exceeded } limit rate 10/second accept
+          # Plateforme Azure (agent, DNS, sondes)
+          ip saddr { 168.63.129.16, 169.254.169.254 } accept
+          # HTTP/HTTPS publics, avec limite de nouvelles connexions par seconde
+          tcp dport { 80, 443 } ct state new limit rate over 100/second drop
+          tcp dport { 80, 443 } accept
+        }
+
+        chain forward {
+          type filter hook forward priority 0; policy drop;
+          ct state established,related accept
+          ct state invalid drop
+          # Sortie Internet des VM privées : HTTPS/HTTP (paquets, images, Key Vault, Gemini) et NTP.
+          ip saddr $PRIVATE ip daddr != $VNET tcp dport { 80, 443 } accept
+          ip saddr $PRIVATE ip daddr != $VNET udp dport 123 accept
+          # Tout le reste est journalisé (limité) puis refusé.
+          limit rate 5/minute log prefix "nft-forward-drop: "
+        }
+
+        chain output {
+          type filter hook output priority 0; policy accept;
+        }
+      }
+
+      table ip nat {
+        chain postrouting {
+          type nat hook postrouting priority 100;
+          ip saddr $PRIVATE ip daddr != $VNET masquerade
+        }
+      }
+
+  - path: /etc/nginx/conf.d/00-profila-limits.conf
+    content: |
+      server_tokens off;
+      limit_req_zone $binary_remote_addr zone=profila_api:10m rate=5r/s;
+      limit_req_zone $binary_remote_addr zone=profila_web:10m rate=30r/s;
+      limit_conn_zone $binary_remote_addr zone=profila_conn:10m;
+
+  - path: /etc/nginx/sites-available/profila
+    content: |
+      upstream profila_app {
+        server @@APP_IP@@:8080;
+        keepalive 16;
+      }
+
+      server {
+        listen 80 default_server;
+        listen [::]:80 default_server;
+        server_name @@FQDN@@;
+        location /.well-known/acme-challenge/ { root /var/www/acme; }
+        location / { return 301 https://$host$request_uri; }
+      }
+
+      server {
+        listen 443 ssl http2 default_server;
+        listen [::]:443 ssl http2 default_server;
+        server_name @@FQDN@@;
+
+        ssl_certificate     /etc/nginx/tls/fullchain.pem;
+        ssl_certificate_key /etc/nginx/tls/privkey.pem;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_prefer_server_ciphers off;
+        ssl_session_cache shared:SSL:10m;
+        ssl_session_tickets off;
+
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
+        add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+        client_max_body_size 1m;
+        limit_conn profila_conn 30;
+
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        # Écrase (et n'ajoute pas) l'IP cliente : impossible à usurper depuis le navigateur.
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_read_timeout 120s;
+
+        location = /api/gemini {
+          limit_req zone=profila_api burst=10 nodelay;
+          limit_req_status 429;
+          proxy_pass http://profila_app;
+        }
+        location /api/ {
+          limit_req zone=profila_api burst=10 nodelay;
+          proxy_pass http://profila_app;
+        }
+        location / {
+          limit_req zone=profila_web burst=60 nodelay;
+          proxy_pass http://profila_app;
+        }
+      }
+
+  - path: /usr/local/sbin/profila-tls.sh
+    permissions: '0750'
+    content: |
+      #!/bin/bash
+      # Certificat Let's Encrypt pour @@FQDN@@ ; certificat autosigné en attendant ou en cas d'échec.
+      set -u
+      mkdir -p /etc/nginx/tls /var/www/acme
+      if [ ! -e /etc/nginx/tls/fullchain.pem ]; then
+        openssl req -x509 -nodes -newkey rsa:2048 -days 30 -subj "/CN=@@FQDN@@" \
+          -keyout /etc/nginx/tls/selfsigned.key -out /etc/nginx/tls/selfsigned.crt 2>/dev/null
+        ln -sf /etc/nginx/tls/selfsigned.crt /etc/nginx/tls/fullchain.pem
+        ln -sf /etc/nginx/tls/selfsigned.key /etc/nginx/tls/privkey.pem
+      fi
+      nginx -t && systemctl reload nginx
+      for i in 1 2 3 4 5; do
+        if certbot certonly --webroot -w /var/www/acme -d @@FQDN@@ \
+             --non-interactive --agree-tos --register-unsafely-without-email \
+             --deploy-hook "systemctl reload nginx"; then
+          ln -sf /etc/letsencrypt/live/@@FQDN@@/fullchain.pem /etc/nginx/tls/fullchain.pem
+          ln -sf /etc/letsencrypt/live/@@FQDN@@/privkey.pem /etc/nginx/tls/privkey.pem
+          nginx -t && systemctl reload nginx
+          echo "TLS: certificat Let's Encrypt installé"
+          exit 0
+        fi
+        sleep 30
+      done
+      echo "TLS: Let's Encrypt indisponible, certificat autosigné conservé"
+
+runcmd:
+  - sysctl --system
+  - systemctl enable --now nftables
+  - nft -f /etc/nftables.conf
+  - rm -f /etc/nginx/sites-enabled/default
+  - ln -sf /etc/nginx/sites-available/profila /etc/nginx/sites-enabled/profila
+  - /usr/local/sbin/profila-tls.sh
+  - systemctl enable --now certbot.timer || true
